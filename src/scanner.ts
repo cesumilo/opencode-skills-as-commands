@@ -6,7 +6,9 @@ import type { FileSystem } from "./file-system";
 const home = homedir();
 
 export const SKILL_PATHS = (worktree: string) => [
+  join(worktree, ".opencode/skill"),
   join(worktree, ".opencode/skills"),
+  join(home, ".config/opencode/skill"),
   join(home, ".config/opencode/skills"),
   join(home, ".opencode/skills"),
   join(worktree, ".claude/skills"),
@@ -28,12 +30,13 @@ function isDirectory(
 
 /**
  * Reads a single skill directory and returns a command map for every valid
- * SKILL.md found. Skills missing `name` or `description` frontmatter are
- * silently skipped.
+ * SKILL.md found. The skill directory name is the command name, matching the
+ * V2 skill ID. Skills missing `description` frontmatter are silently skipped;
+ * `name` is only a display label and is not required.
  *
  * @param base - Path to the skill directory (e.g. `.opencode/skills`)
  * @param fs   - Filesystem abstraction
- * @returns A map of skill name → command definition
+ * @returns A map of skill ID → command definition
  */
 export async function scanDir(
   base: string,
@@ -53,14 +56,14 @@ export async function scanDir(
     const mdPath = join(base, entry.name, "SKILL.md");
 
     promises.push(
-      (async (mdPath: string): Promise<CommandMap> => {
+      (async (mdPath: string, name: string): Promise<CommandMap> => {
         try {
           await fs.access(mdPath);
           const raw = await fs.readFile(mdPath, "utf-8");
           const { data, content } = matter(raw);
-          if (data.name && data.description) {
+          if (data.description) {
             return {
-              [data.name]: {
+              [name]: {
                 template: content.trim(),
                 description: data.description,
               },
@@ -70,7 +73,7 @@ export async function scanDir(
         } catch {
           return {};
         }
-      })(mdPath),
+      })(mdPath, entry.name),
     );
   }
 
